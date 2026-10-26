@@ -1034,15 +1034,19 @@ async function updateCuacaSystem() {
     }
 
     try {
+        // Ambil data cuaca khusus Kenjeran dari BMKG
         const data = await fetchCuacaKenjeran();
 
-        cuacaAllData = data;
+        // Simpan data terbaru ke variabel global
+        cuacaAllData = [data];
 
-        renderPanelNelayan(data);
-        renderCuacaMarkersPeta(data);
-        renderStatusBar(data);
+        // Update tampilan website
+        renderPanelNelayan(cuacaAllData);
+        renderCuacaMarkersPeta(cuacaAllData);
+        renderStatusBar(cuacaAllData);
 
-        const terparah = data.find(d => d.isBuruk);
+        // Cek apakah ada cuaca buruk
+        const terparah = cuacaAllData.find(d => d.isBuruk);
 
         if (terparah) {
             triggerAlarm(terparah.tingkat.level);
@@ -1050,6 +1054,7 @@ async function updateCuacaSystem() {
             lastAlarmLevel = null;
         }
 
+        // Update waktu terakhir
         if (loadingEl) {
             const now = new Date();
 
@@ -1066,6 +1071,7 @@ async function updateCuacaSystem() {
         }
 
     } catch (e) {
+
         console.error("[Cuaca Kenjeran] Gagal update:", e);
 
         if (loadingEl) {
