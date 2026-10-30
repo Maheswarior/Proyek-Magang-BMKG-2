@@ -87,7 +87,7 @@ function processLightningFeatures(dataArray, useAnimation, skrgWibMs) {
 
                 // Pemicu Otomatis Suara Sirene ke Arduino
                 if (typeof sendCommandToArduino === 'function') {
-                    sendCommandToArduino('CUACA,3,0');
+                    sendCommandToArduino('CUACA,3,Perairan Kenjeran,-,-,-,Petir terdeteksi');
                 }
             }
 

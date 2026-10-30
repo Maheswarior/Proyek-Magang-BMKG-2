@@ -903,10 +903,10 @@ function speakAndBroadcastNotification(
     // DATA CUACA KENJERAN
     // ==========================================
 
-    const suhu = dataCuaca?.suhu ?? 0;
-    const kelembapan = dataCuaca?.kelembapan ?? 0;
-    const angin = dataCuaca?.angin ?? 0;
-    const kondisi = dataCuaca?.cuacaDesc || 'Data tidak tersedia';
+    const suhu = dataCuaca?.suhu ?? '-';
+    const kelembapan = dataCuaca?.kelembapan ?? '-';
+    const angin = dataCuaca?.angin ?? '-';
+    const kondisi = (dataCuaca?.cuacaDesc || 'Data tidak tersedia').replace(/,/g, ' ');
 
     // ==========================================
     // FORMAT DATA UNTUK ARDUINO

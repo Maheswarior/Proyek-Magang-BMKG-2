@@ -769,9 +769,12 @@ function triggerSatAlarm(results) {
     const lvlNum = levelNumMap[levelTerparah];
 
     const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
+    const dataCuaca = (typeof cuacaAllData !== 'undefined' && cuacaAllData[0]) || null;
+
     if (typeof speakAndBroadcastNotification === 'function') {
-        speakAndBroadcastNotification(teksTTS, lvlNum, [], isDemo);
+        speakAndBroadcastNotification(teksTTS, lvlNum, dataCuaca, isDemo);
     }
+
 }
 
 // ===== RENDER STATUS BAR ATAS (OVERRIDE DARI CUACA.JS) =====
