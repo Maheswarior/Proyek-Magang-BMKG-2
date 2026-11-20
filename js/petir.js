@@ -28,8 +28,7 @@ async function updateLightningSystem(skrgWibMs) {
     if (chk && !chk.checked) return;
 
     if (!skrgWibMs) {
-        const pcTime = new Date();
-        skrgWibMs = pcTime.getTime() + (pcTime.getTimezoneOffset() * 60000) + 25200000;
+        skrgWibMs = Date.now();
     }
 
     // Prioritas 1: Gunakan window.PETIR_..._DATA jika tersedia (bebas CORS)
@@ -87,7 +86,7 @@ function processLightningFeatures(dataArray, useAnimation, skrgWibMs) {
 
                 // Pemicu Otomatis Suara Sirene ke Arduino
                 if (typeof sendCommandToArduino === 'function') {
-                    sendCommandToArduino('CUACA,3,Perairan Kenjeran,-,-,-,Petir terdeteksi');
+                    sendCommandToArduino('CUACA,3,Perairan Pujiharjo,-,-,-,Petir terdeteksi');
                 }
             }
 
@@ -154,7 +153,6 @@ function applyLightningFading(skrgWibMs) {
 }
 
 // Checkbox interaction
-document.getElementById('chkWilmet').addEventListener('change', e => { if (e.target.checked) map.addLayer(wilmetLayer); else map.removeLayer(wilmetLayer); });
 document.getElementById('chkPetir').addEventListener('change', e => {
     if (e.target.checked) { map.addLayer(lightningLayerGroup); updateLightningSystem(); }
     else { map.removeLayer(lightningLayerGroup); }

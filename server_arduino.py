@@ -24,10 +24,11 @@ import json
 import time
 import serial
 import serial.tools.list_ports
+import re
+import urllib.request
 
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-
 
 # ============================================================
 # KONFIGURASI
@@ -39,6 +40,10 @@ BAUD_RATE = 9600
 arduino_serial = None
 arduino_port = None
 
+# Proxy cuaca BMKG (browser tidak bisa memanggil BMKG langsung karena CORS)
+BMKG_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4="
+CACHE_DETIK = 60
+cache_cuaca = {}
 
 # ============================================================
 # DETEKSI PORT ARDUINO
@@ -150,6 +155,37 @@ def kirim_ke_arduino(cmd_string):
 
         return False
 
+# ============================================================
+# PROXY CUACA BMKG
+# ============================================================
+
+def ambil_cuaca_bmkg(adm4):
+    """Ambil prakiraan cuaca BMKG lewat Python (bebas CORS).
+    Hasil disimpan sebentar (CACHE_DETIK) agar BMKG tidak dibebani."""
+
+    sekarang = time.time()
+    tersimpan = cache_cuaca.get(adm4)
+
+    if tersimpan and (sekarang - tersimpan[0]) < CACHE_DETIK:
+        return True, tersimpan[1]
+
+    try:
+        req = urllib.request.Request(
+            BMKG_URL + adm4,
+            headers={"User-Agent": "Mozilla/5.0 (Sistem Peringatan Dini)"}
+        )
+
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            isi = resp.read()
+
+        json.loads(isi)          # pastikan benar-benar JSON
+
+        cache_cuaca[adm4] = (sekarang, isi)
+        return True, isi
+
+    except Exception as e:
+        print(f"[Server] Gagal ambil cuaca BMKG: {e}")
+        return False, json.dumps({"error": str(e)}).encode("utf-8")
 
 # ============================================================
 # HTTP HANDLER
@@ -256,6 +292,33 @@ class ArduinoHTTPHandler(BaseHTTPRequestHandler):
             return
 
         # ====================================================
+        # CUACA (PROXY BMKG)
+        # ====================================================
+
+        if parsed.path == "/cuaca":
+
+            adm4 = params.get("adm4", [""])[0]
+
+            # Hanya angka dan titik (mis. 35.07.30.2001)
+            if not re.fullmatch(r"[0-9.]{5,20}", adm4):
+
+                self.send_response(400)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error": "adm4 tidak valid"}')
+                return
+
+            sukses, isi = ambil_cuaca_bmkg(adm4)
+
+            self.send_response(200 if sukses else 502)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(isi)
+            return
+
+        # ====================================================
         # 404
         # ====================================================
 
@@ -264,7 +327,6 @@ class ArduinoHTTPHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         print(f"[Web Request] {args[0]}")
-
 
 # ============================================================
 # SERVER

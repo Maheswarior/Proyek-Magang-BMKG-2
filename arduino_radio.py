@@ -38,20 +38,20 @@ BAUD_RATE       = 9600
 INTERVAL_DETIK  = 600    # 10 Menit (mode --loop)
 DURASI_SIARAN   = 5.0    # Total durasi siaran dalam detik
 
-# LOKASI KENJERAN
+# LOKASI PUJIHARJO
 LOKASI_KENJERAN = {
-    "nama": "Kenjeran",
-    "wilayah": "Perairan Kenjeran",
-    "kab": "Surabaya",
-    "adm4": "35.78.29.1003",
+    "nama": "Pujiharjo",
+    "wilayah": "Perairan Pujiharjo",
+    "kab": "Malang",
+    "adm4": "35.07.30.2001",
 }
 
 # Pelabuhan untuk mode DEMO (hanya 1 lokasi)
 DEMO_LOKASI = {
-    "nama": "Kenjeran",
-    "wilayah": "Perairan Kenjeran",
-    "kab": "Surabaya",
-    "adm4": "35.78.29.1003"
+    "nama": "Pujiharjo",
+    "wilayah": "Perairan Pujiharjo",
+    "kab": "Malang",
+    "adm4": "35.07.30.2001"
 }
 
 KEYWORD_HUJAN = [
@@ -206,18 +206,61 @@ def get_level(item):
 
 def fetch_cuaca_kenjeran():
     lokasi = LOKASI_KENJERAN
+    url = (
+        "https://api.bmkg.go.id/publik/"
+        f"prakiraan-cuaca?adm4={lokasi['adm4']}"
+    )
 
     try:
-        url = (
-            "https://api.bmkg.go.id/publik/"
-            f"prakiraan-cuaca?adm4={lokasi['adm4']}"
-        )
+        # 1) Minta data ke BMKG (maksimal menunggu 15 detik)
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+        json_data = resp.json()
 
-        # request...
-        # proses data...
-        
+        # 2) Ambil daftar prakiraan, lalu ratakan (BMKG mengelompokkannya per hari)
+        hari_list = json_data["data"][0]["cuaca"]
+        semua = [slot for hari in hari_list for slot in hari]
+
+        # 3) Pilih prakiraan yang waktunya paling dekat dengan sekarang
+        sekarang = datetime.now(timezone.utc)
+        terdekat, selisih_min = None, None
+        for slot in semua:
+            raw = slot.get("utc_datetime")
+            if not raw:
+                continue
+            waktu = datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            selisih = abs((waktu - sekarang).total_seconds())
+            if selisih_min is None or selisih < selisih_min:
+                terdekat, selisih_min = slot, selisih
+
+        if terdekat is None:
+            print("[WARN] Tidak ada data prakiraan yang valid.")
+            return None
+        if selisih_min > 6 * 3600:
+            print("[WARN] Data prakiraan terlalu jauh dari waktu sekarang (>6 jam).")
+            return None
+
+        # 4) Rapikan nilai (angin bisa kosong/null di data BMKG)
+        item = {
+            "weather_desc": terdekat.get("weather_desc") or "",
+            "weather": terdekat.get("weather") or 0,
+            "ws": terdekat.get("ws") or 0,
+        }
+
+        # 5) Susun hasil dalam format yang sama dengan mode demo
+        return [{
+            "idx": 0,
+            "nama": lokasi["nama"],
+            "wilayah": lokasi["wilayah"],
+            "kab": lokasi["kab"],
+            "level": get_level(item),
+            "desc": item["weather_desc"] or "-",
+            "angin": item["ws"],
+        }]
+
     except Exception as e:
-        print(f"[WARN] Gagal fetch cuaca Kenjeran: {e}")
+        print(f"[WARN] Gagal fetch cuaca {lokasi['nama']}: {e}")
+        return None
 
 
 def fetch_cuaca_demo():
@@ -325,6 +368,13 @@ def main():
         else:
             data_cuaca = fetch_cuaca_kenjeran()
 
+        if data_cuaca is None:
+            print("[WARN] Data cuaca tidak tersedia. Siaran dilewati (bukan berarti aman).")
+            if not args.loop:
+                break
+            time.sleep(INTERVAL_DETIK)
+            continue
+        
         # ── Cetak ringkasan ───────────────────────────────────
         print("\n" + "="*60)
         print("  RINGKASAN STATUS CUACA PELABUHAN")

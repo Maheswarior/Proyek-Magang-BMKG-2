@@ -1,16 +1,18 @@
 // ============================================================
 // ============================================================
 
-// ===== LOKASI CUACA KENJERAN =====
+// ===== LOKASI CUACA PUJIHARJO =====
 const LOKASI_CUACA_KENJERAN = {
-    nama: "Kenjeran",
-    wilayah: "Perairan Kenjeran",
-    kab: "Surabaya",
-    kecamatan: "Kenjeran",
-    adm4: "35.78.29.1003",
-    lat: -7.2360,
-    lon: 112.7900
+    nama: "Pujiharjo",
+    wilayah: "Perairan Pujiharjo",
+    kab: "Malang",
+    kecamatan: "Tirtoyudo",
+    adm4: "35.07.30.2001",
+    lat: -8.3814,
+    lon: 112.8967
 };
+
+const DAFTAR_PELABUHAN = [LOKASI_CUACA_KENJERAN];
 
 // ===== KONSTANTA =====
 const RADIUS_60_MIL_METER = 60 * 1852; // 60 mil laut = 111,120 meter
@@ -67,7 +69,7 @@ function renderWilayahKerja() {
                 prop.perairan ||
                 prop.PERAIRAN ||
                 prop.name ||
-                'Perairan Kenjeran';
+                'Perairan Pujiharjo';
 
             layer.bindTooltip(
                 `<div style="
@@ -149,10 +151,10 @@ async function fetchCuacaKenjeran() {
         const lokasi = LOKASI_CUACA_KENJERAN;
 
         const url =
-            `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${lokasi.adm4}`;
+            `http://127.0.0.1:5000/cuaca?adm4=${lokasi.adm4}`;
 
         const res = await fetch(url, {
-            signal: AbortSignal.timeout(8000)
+            signal: AbortSignal.timeout(20000)
         });
 
         if (!res.ok) {
@@ -176,7 +178,12 @@ async function fetchCuacaKenjeran() {
         for (const item of allCuaca) {
             if (!item.utc_datetime) continue;
 
-            const waktuData = new Date(item.utc_datetime);
+            // Pastikan dibaca sebagai UTC (bukan waktu lokal)
+            const rawWaktu = item.utc_datetime;
+            const isoWaktu = /Z|[+-]\d\d:?\d\d$/.test(rawWaktu)
+                ? rawWaktu
+                : rawWaktu.replace(' ', 'T') + 'Z';
+            const waktuData = new Date(isoWaktu);
 
             if (isNaN(waktuData.getTime())) {
                 console.warn("[CUACA] Waktu tidak valid:", item.utc_datetime);
@@ -717,17 +724,15 @@ function playSireneKemudianNarasi(
         // ----------------------------------------------------
         // MATIKAN PTT / RELAY
         // ----------------------------------------------------
-
-        if (
-            typeof sendCommandToArduino === 'function'
-        ) {
-
-            console.log(
-                '[Arduino] Broadcast selesai → CUACA,0'
-            );
-
-            sendCommandToArduino('CUACA,0');
-        }
+        // ----------------------------------------------------
+        // (DINONAKTIFKAN) Dulu: matikan PTT/relay dengan CUACA,0.
+        // Di proyek ini Arduino 2 tidak punya relay, dan CUACA,0
+        // berarti "AMAN" sehingga menimpa status BAHAYA setelah 5-10 detik.
+        // ----------------------------------------------------
+        // if (typeof sendCommandToArduino === 'function') {
+        //     console.log('[Arduino] Broadcast selesai → CUACA,0');
+        //     sendCommandToArduino('CUACA,0');
+        // }
 
 
         // ----------------------------------------------------
@@ -906,14 +911,19 @@ function speakAndBroadcastNotification(
     const suhu = dataCuaca?.suhu ?? '-';
     const kelembapan = dataCuaca?.kelembapan ?? '-';
     const angin = dataCuaca?.angin ?? '-';
-    const kondisi = (dataCuaca?.cuacaDesc || 'Data tidak tersedia').replace(/,/g, ' ');
+
+    // Alasan untuk LCD baris 2. Kalau data cuaca BMKG tidak ada,
+    // pakai alasan dari analisis satelit (alarm ini memang dipicu awan).
+    const adaCuaca = dataCuaca && !dataCuaca.tidakAdaData && dataCuaca.cuacaDesc;
+    const kondisi = (adaCuaca ? dataCuaca.cuacaDesc : 'Awan konvektif terdeteksi')
+        .replace(/,\s*/g, ' ');
+
 
     // ==========================================
     // FORMAT DATA UNTUK ARDUINO
     // ==========================================
-
     const cmdStr =
-        `CUACA,${levelNum},Perairan Kenjeran,${suhu},${kelembapan},${angin},${kondisi}`;
+        `CUACA,${levelNum},${LOKASI_CUACA_KENJERAN.wilayah},${suhu},${kelembapan},${angin},${kondisi}`;
 
     console.log(
         `[Notification] T=0: Sirene '${sirenLevel}'`
@@ -1054,6 +1064,11 @@ async function updateCuacaSystem() {
             lastAlarmLevel = null;
         }
 
+        // Kirim kondisi terbaru ke Arduino tiap pembaruan (tiap 10 menit)
+        if (typeof kirimKondisiAsliKeArduino === 'function') {
+            kirimKondisiAsliKeArduino();
+        }
+
         // Update waktu terakhir
         if (loadingEl) {
             const now = new Date();
@@ -1064,7 +1079,8 @@ async function updateCuacaSystem() {
                     <span style="color:#2e7d32;">
                         ✓ ${now.toLocaleTimeString('id-ID', {
                     hour: '2-digit',
-                    minute: '2-digit'
+                    minute: '2-digit',
+                    timeZone: 'Asia/Jakarta'
                 })} WIB
                     </span>
                 </span>`;
@@ -1119,3 +1135,28 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!alarmMuted && lastAlarmLevel === "BERBAHAYA") playSireneMp3('berbahaya');
     }, 600000);
 });
+
+function renderPelabuhanMarkers() {
+    pelabuhanMarkerGroup.clearLayers();
+    fetch('pelabuhan_jatim.json')
+        .then(r => r.json())
+        .then(geo => {
+            L.geoJSON(geo, {
+                pointToLayer: (f, latlng) => L.marker(latlng, {
+                    icon: L.divIcon({
+                        html: '<div style="font-size:18px;">⚓</div>',
+                        className: '', iconSize: [18, 18], iconAnchor: [9, 9]
+                    })
+                }),
+                onEachFeature: (f, layer) =>
+                    layer.bindTooltip(f.properties.name || 'Pelabuhan')
+            }).addTo(pelabuhanMarkerGroup);
+        })
+        .catch(err => console.error('[Pelabuhan] Gagal memuat:', err));
+}
+
+function togglePelabuhanLayer() {
+    const chk = document.getElementById('chkPelabuhanIkan');
+    if (!pelabuhanMarkerGroup) return;
+    chk && chk.checked ? pelabuhanMarkerGroup.addTo(map) : map.removeLayer(pelabuhanMarkerGroup);
+}

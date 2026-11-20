@@ -457,7 +457,7 @@ function renderWilmotosAlerts(results) {
 
     // Cari hasil analisis untuk area Kenjeran
     const r = results.find(item =>
-        item.idMar === 'KENJERAN'
+        item.idMar === 'PUJIHARJO'
     );
 
     const info = r
@@ -518,7 +518,7 @@ function renderWilmotosAlerts(results) {
 
             const namaPerairan =
                 feature.properties?.perairan ||
-                'Perairan Kenjeran';
+                'Perairan Pujiharjo';
 
             if (!r) {
 
@@ -668,7 +668,7 @@ function renderWilmotosAlerts(results) {
                 ">
 
                     <div>
-                        🌊 PERAIRAN KENJERAN
+                        🌊 PERAIRAN PUJIHARJO
                     </div>
 
                     <div style="
@@ -703,7 +703,7 @@ function focusSatItem(idMar) {
         return;
     }
 
-    if (idMar !== 'KENJERAN') {
+    if (idMar !== 'PUJIHARJO') {
         return;
     }
 
@@ -744,38 +744,31 @@ function triggerSatAlarm(results) {
     const topWilayah = (triggerBahaya ? bahayaItems : waspadaItems)[0]?.namaPerairan || 'perairan Jawa Timur';
     const countAlert = triggerBahaya ? bahayaItems.length : waspadaItems.length;
 
-    // Teks TTS — ringkas tanpa nama wilayah
+    const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
+    const profilDemo = isDemo ? (DEMO_PROFIL[DEMO_LEVEL] || DEMO_PROFIL[2]) : null;
+
+    // Teks suara (TTS)
     let teksTTS;
-
-    if (typeof _isDemoActive !== 'undefined' && _isDemoActive) {
-
-        if (levelTerparah === 'BAHAYA') {
-            teksTTS = 'Bahaya. Jangan melaut.';
-        } else {
-            teksTTS = 'Waspada. Kondisi cuaca perlu diperhatikan.';
-        }
-
+    if (isDemo) {
+        teksTTS = profilDemo.tts;
+    } else if (levelTerparah === 'BAHAYA') {
+        teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status bahaya. Jangan melaut.';
     } else {
-
-        if (levelTerparah === 'BAHAYA') {
-            teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status bahaya. Jangan melaut.';
-        } else {
-            teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status waspada.';
-        }
-
+        teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status waspada.';
     }
 
     const levelNumMap = { 'BAHAYA': 2, 'WASPADA': 1 };
-    const lvlNum = levelNumMap[levelTerparah];
+    const lvlNum = isDemo ? DEMO_LEVEL : levelNumMap[levelTerparah];
 
-    const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
-    const dataCuaca = (typeof cuacaAllData !== 'undefined' && cuacaAllData[0]) || null;
+    const dataCuaca = isDemo
+        ? profilDemo.cuaca
+        : ((typeof cuacaAllData !== 'undefined' && cuacaAllData[0]) || null);
 
     if (typeof speakAndBroadcastNotification === 'function') {
         speakAndBroadcastNotification(teksTTS, lvlNum, dataCuaca, isDemo);
     }
-
 }
+
 
 // ===== RENDER STATUS BAR ATAS (OVERRIDE DARI CUACA.JS) =====
 function renderSatStatusBar(results, bahayaItems, waspadaItems) {
@@ -1045,14 +1038,49 @@ let _isDemoMode = false;
 let _isDemoActive = false; // Flag global: demo sedang berjalan (untuk memperpendek TTS)
 let _demoTimer = null;
 
+// ===== PENGATURAN DEMO =====
+// Level yang ditampilkan saat tombol Mode Demo Alarm ditekan:
+//   1 = WASPADA, 2 = BAHAYA, 3 = DILARANG MELAUT
+const DEMO_LEVEL = 3;
+
+const DEMO_PROFIL = {
+    1: {
+        namaLevel: 'WASPADA',
+        level: 'waspada', pctBahaya: 2.0, pctWaspada: 30.0,     // hasil satelit tiruan
+        tts: 'Waspada. Kondisi cuaca perlu diperhatikan.',      // SUARA
+        cuaca: {
+            suhu: 27, kelembapan: 88, angin: 22,
+            cuacaDesc: 'Hujan ringan disertai angin', tidakAdaData: false
+        }
+    },
+    2: {
+        namaLevel: 'BAHAYA',
+        level: 'bahaya', pctBahaya: 18.5, pctWaspada: 41.2,
+        tts: 'Bahaya. Jangan melaut.',
+        cuaca: {
+            suhu: 27, kelembapan: 92, angin: 45,
+            cuacaDesc: 'Hujan lebat disertai angin kencang', tidakAdaData: false
+        }
+    },
+    3: {
+        namaLevel: 'DILARANG MELAUT',
+        level: 'bahaya', pctBahaya: 35.0, pctWaspada: 60.0,
+        tts: 'Dilarang melaut. Cuaca ekstrem.',
+        cuaca: {
+            suhu: 26, kelembapan: 95, angin: 60,
+            cuacaDesc: 'Hujan petir disertai angin kencang', tidakAdaData: false
+        }
+    }
+};
+
 // Satu skenario demo: 1 lokasi BAHAYA untuk menampilkan pengumuman 5 detik
 const _DEMO_SCENARIOS = [
     {
-        label: 'Demo: BAHAYA — Perairan Kenjeran',
-        desc: 'Simulasi kondisi bahaya pada Perairan Kenjeran',
+        label: 'Demo: BAHAYA — Perairan Pujiharjo',
+        desc: 'Simulasi kondisi bahaya pada Perairan Pujiharjo',
         data: [
             {
-                idMar: 'KENJERAN',
+                idMar: 'PUJIHARJO',
                 level: 'bahaya',
                 pctBahaya: 18.5,
                 pctWaspada: 41.2
@@ -1072,7 +1100,7 @@ function aktivasiDemoMode() {
         badge = document.createElement('div');
         badge.id = 'demoBadge';
         badge.className = 'demo-mode-badge';
-        badge.innerHTML = '🎭 MODE DEMO — 5 Detik';
+        badge.innerHTML = '🎭 MODE DEMO';
         document.body.appendChild(badge);
     }
     badge.style.display = 'block';
@@ -1091,7 +1119,7 @@ function jalankanDemoSkenario() {
     }
 
     console.log('====================================');
-    console.log('[DEMO] BAHAYA PERAIRAN KENJERAN');
+    console.log('[DEMO] BAHAYA PERAIRAN PUJIHARJO');
     console.log('====================================');
 
     // Pastikan area Kenjeran tersedia
@@ -1105,20 +1133,22 @@ function jalankanDemoSkenario() {
     // DATA SIMULASI
     // ============================================
 
+    const profil = DEMO_PROFIL[DEMO_LEVEL] || DEMO_PROFIL[3];
+
     const mockResult = {
-        namaPerairan: 'Perairan Kenjeran',
-        idMar: 'KENJERAN',
+        namaPerairan: 'Perairan Pujiharjo',
+        idMar: 'PUJIHARJO',
         feature: KENJERAN_AREA,
 
         total: 5000,
 
-        waspada: Math.round(41.2 * 50),
-        bahaya: Math.round(18.5 * 50),
+        waspada: Math.round(profil.pctWaspada * 50),
+        bahaya: Math.round(profil.pctBahaya * 50),
 
-        pctWaspada: 41.2,
-        pctBahaya: 18.5,
+        pctWaspada: profil.pctWaspada,
+        pctBahaya: profil.pctBahaya,
 
-        level: 'bahaya'
+        level: profil.level
     };
 
     const mockResults = [mockResult];
@@ -1185,10 +1215,10 @@ function jalankanDemoSkenario() {
         `;
 
         infoDiv.innerHTML = `
-            🎭 ${skenario.label}
+            🎭 Demo: ${profil.namaLevel} — Perairan Pujiharjo
             <br>
             <span style="opacity:0.7;font-weight:400;">
-                ${skenario.desc}
+                Simulasi kondisi ${profil.namaLevel.toLowerCase()}
             </span>
         `;
 
@@ -1202,7 +1232,32 @@ function jalankanDemoSkenario() {
     _demoScenarioIdx++;
 
     // Demo selesai setelah beberapa detik
-    _demoTimer = setTimeout(nonaktifkanDemoMode, 6000);
+    _demoTimer = setTimeout(nonaktifkanDemoMode, 10000);
+}
+
+// Setelah demo, kirim kondisi cuaca yang SEBENARNYA ke Arduino
+function kirimKondisiAsliKeArduino() {
+    if (typeof sendCommandToArduino !== 'function') return;
+    if (typeof _isDemoActive !== 'undefined' && _isDemoActive) return;   // jangan menimpa demo
+
+    const c = (typeof cuacaAllData !== 'undefined' && cuacaAllData[0]) || null;
+    const adaCuaca = !!(c && !c.tidakAdaData);
+
+    const peta = { AMAN: 0, WASPADA: 1, BERBAHAYA: 2, DILARANG: 3 };
+    let level = adaCuaca ? (peta[c.tingkat?.level] ?? 0) : 0;
+    let alasan = adaCuaca
+        ? (level === 0 ? 'Cuaca aman untuk melaut' : (c.cuacaDesc || 'Waspadai cuaca buruk'))
+        : '';
+
+    // Gabungkan dengan analisis satelit: ambil yang lebih parah
+    const levelSat = _lastAlarmLevelSat === 'BAHAYA' ? 2
+        : _lastAlarmLevelSat === 'WASPADA' ? 1 : 0;
+    if (levelSat > level) { level = levelSat; alasan = 'Awan konvektif terdeteksi'; }
+
+    if (!adaCuaca && levelSat === 0) return;   // tidak ada data nyata: jangan mengarang
+
+    const angin = adaCuaca ? (c.angin ?? '-') : '-';
+    sendCommandToArduino(`CUACA,${level},${alasan.replace(/,\s*/g, ' ')},${angin},-`);
 }
 
 function nonaktifkanDemoMode() {
@@ -1215,6 +1270,9 @@ function nonaktifkanDemoMode() {
 
     _lastAlarmLevelSat = null;
     _satAnalysisResults = [];
+
+    // Kembalikan Arduino ke kondisi cuaca yang sebenarnya
+    kirimKondisiAsliKeArduino();
 
     console.log('[Demo] Mode demo selesai. Menjalankan analisis real...');
     runSatelliteAnalysis();

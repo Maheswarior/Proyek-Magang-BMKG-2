@@ -4,7 +4,7 @@ const radarBounds = L.latLngBounds(L.latLng(-5.207765, 110.5686), L.latLng(-9.60
 
 // Inisialisasi Peta Utama (Center Jatim)
 const map = L.map('map', {
-    center: [-7.20, 112.84],
+    center: [-8.4507, 112.9003],
     zoom: 10,
     minZoom: 8,
     zoomControl: false,

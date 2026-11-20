@@ -1,12 +1,12 @@
-frame_index:   0%|          | 0/12 [00:00<?, ?it/s, now=None]frame_index:  17%|#6        | 2/12 [00:00<00:00, 14.30it/s, now=None]frame_index:  33%|###3      | 4/12 [00:00<00:00, 16.30it/s, now=None]frame_index:  67%|######6   | 8/12 [00:00<00:00, 25.87it/s, now=None]                                                                     ['sat_image\\EH_202609090920z.png', 'sat_image\\EH_202609090940z.png', 'sat_image\\EH_202609090950z.png']
+frame_index:   0%|          | 0/11 [00:00<?, ?it/s, now=None]frame_index:  18%|#8        | 2/11 [00:00<00:00, 16.09it/s, now=None]frame_index:  36%|###6      | 4/11 [00:00<00:00, 12.14it/s, now=None]frame_index:  73%|#######2  | 8/11 [00:00<00:00, 20.66it/s, now=None]                                                                     age\\EH_202611130210z.png', 'sat_image\\EH_202611130510z.png']
 Menggabungkan animasi dengan jeda 2 detik di akhir...
 MoviePy - Building video video_satelit.webm.
 MoviePy - Writing video video_satelit.webm
 
 MoviePy - Done !
 MoviePy - video ready video_satelit.webm
-Folder temporary berhasil dibersihkan.
+Gagal menghapus folder temp: [WinError 5] Access is denied: 'temp_standardized'
 Video berhasil dibuat!
 --- Membersihkan 1 file satelit terlama (total 16 > 15) ---
-Dihapus: EH_202609080900z.png
+Dihapus: EH_202609081000z.png
 Pembersihan selesai. Total 1 file dihapus, tersisa 15 file.
