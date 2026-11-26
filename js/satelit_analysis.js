@@ -131,7 +131,7 @@ function analyzeFeature(feature, imageData, imgW, imgH) {
             namaPerairan, idMar,
             total: 0, merah: 0, kuning: 0, hijau: 0, biru: 0,
             pctMerah: 0, pctKuning: 0, pctHijau: 0, pctBiru: 0,
-            waspada: 0, bahaya: 0, pctWaspada: 0, pctBahaya: 0,
+            hatiHati: 0, waspada: 0, bahaya: 0, pctHatiHati: 0, pctWaspada: 0, pctBahaya: 0,
             level: 'aman',
         };
     }
@@ -143,16 +143,19 @@ function analyzeFeature(feature, imageData, imgW, imgH) {
 
     const pctBahaya = pctMerah;
     const pctWaspada = pctKuning;
+    const pctHatiHati = pctHijau;
 
     let level = 'aman';
     if (pctBahaya > 0.1) level = 'bahaya';
     else if (pctWaspada > 0.5) level = 'waspada';
+    else if (pctHatiHati > 1.0) level = 'hati-hati';
 
     return {
         namaPerairan, idMar, total: totalPixel,
         merah: merahPixel, kuning: kuningPixel, hijau: hijauPixel, biru: biruPixel,
         pctMerah, pctKuning, pctHijau, pctBiru,
-        waspada: kuningPixel, bahaya: merahPixel, pctWaspada, pctBahaya, level
+        hatiHati: hijauPixel, waspada: kuningPixel, bahaya: merahPixel,
+        pctHatiHati, pctWaspada, pctBahaya, level
     };
 }
 
@@ -345,16 +348,20 @@ async function runSatelliteAnalysis() {
 // ===== HELPER: INFO LEVEL =====
 function getSatLevelInfo(level) {
     if (level === 'bahaya') return {
-        label: 'BAHAYA', icon: '🔴', color: '#ff1744', bg: 'rgba(255,23,68,0.15)',
-        borderColor: '#ff1744', suhu: '< -69°C',
+        label: 'BAHAYA', icon: '🔴', color: '#ff1744', textColor: '#ffffff',
+        bg: 'rgba(255,23,68,0.15)', borderColor: '#ff1744', suhu: '< -69°C',
     };
     if (level === 'waspada') return {
-        label: 'WASPADA', icon: '🟠', color: '#ff9800', bg: 'rgba(255,152,0,0.13)',
-        borderColor: '#ff9800', suhu: '-41 s.d. -69°C',
+        label: 'WASPADA', icon: '🟠', color: '#ff9800', textColor: '#ffffff',
+        bg: 'rgba(255,152,0,0.13)', borderColor: '#ff9800', suhu: '-41 s.d. -69°C',
+    };
+    if (level === 'hati-hati') return {
+        label: 'HATI-HATI', icon: '🟡', color: '#ffc107', textColor: '#000000',
+        bg: 'rgba(255,193,7,0.13)', borderColor: '#ffc107', suhu: '-35 s.d. -41°C',
     };
     return {
-        label: 'AMAN', icon: '🟢', color: '#00e676', bg: 'rgba(0,230,118,0.08)',
-        borderColor: '#00e676', suhu: '> -41°C',
+        label: 'AMAN', icon: '🟢', color: '#00e676', textColor: '#ffffff',
+        bg: 'rgba(0,230,118,0.08)', borderColor: '#00e676', suhu: '> -35°C',
     };
 }
 
@@ -364,7 +371,7 @@ function renderSatAnalysisPanel(results) {
     const badge = document.getElementById('satPerairanBadge');
     if (!panel) return;
 
-    const alertCount = results.filter(r => r.level === 'waspada' || r.level === 'bahaya').length;
+    const alertCount = results.filter(r => r.level !== 'aman').length;
     if (badge) {
         badge.textContent = alertCount;
         badge.style.display = alertCount > 0 ? 'inline-flex' : 'none';
@@ -376,15 +383,16 @@ function renderSatAnalysisPanel(results) {
     }
 
     const sorted = [...results].sort((a, b) => {
-        const order = { bahaya: 0, waspada: 1, aman: 2 };
+        const order = { bahaya: 0, waspada: 1, 'hati-hati': 2, aman: 3 };
         return (order[a.level] ?? 9) - (order[b.level] ?? 9);
     });
 
     const bahayaList = sorted.filter(r => r.level === 'bahaya');
     const waspadaList = sorted.filter(r => r.level === 'waspada');
+    const hatiHatiList = sorted.filter(r => r.level === 'hati-hati');
 
     let summaryHtml = '';
-    if (bahayaList.length === 0 && waspadaList.length === 0) {
+    if (bahayaList.length === 0 && waspadaList.length === 0 && hatiHatiList.length === 0) {
         summaryHtml = `
         <div style="text-align:center; padding:10px 0 6px;">
             <div style="font-size:28px; margin-bottom:4px;">☁️</div>
@@ -392,7 +400,7 @@ function renderSatAnalysisPanel(results) {
             <div style="font-size:10px; color:var(--text-sub); margin-top:2px;">Tidak ada awan konvektif terdeteksi</div>
         </div>`;
     } else {
-        const top = bahayaList[0] || waspadaList[0];
+        const top = bahayaList[0] || waspadaList[0] || hatiHatiList[0];
         const info = getSatLevelInfo(top.level);
         summaryHtml = `
         <div style="background:${info.bg}; border:1px solid ${info.borderColor}; border-radius:8px; padding:8px 10px; margin-bottom:8px; display:flex; gap:10px; align-items:center;">
@@ -406,15 +414,25 @@ function renderSatAnalysisPanel(results) {
 
     const itemsHtml = sorted.map(r => {
         const info = getSatLevelInfo(r.level);
-        const pctB = r.pctBahaya.toFixed(1);
-        const pctW = r.pctWaspada.toFixed(1);
+        const pctBVal = r.pctBahaya || 0;
+        const pctWVal = r.pctWaspada || 0;
+        const pctHVal = r.pctHatiHati ?? r.pctHijau ?? 0;
+        const pctB = pctBVal.toFixed(1);
+        const pctW = pctWVal.toFixed(1);
+        const pctH = pctHVal.toFixed(1);
+
+        const barParts = [];
+        if (pctBVal > 0) barParts.push(`🔴${pctB}%`);
+        if (pctWVal > 0) barParts.push(`🟠${pctW}%`);
+        if (pctHVal > 0) barParts.push(`🟡${pctH}%`);
 
         const barHtml = (r.level !== 'aman') ? `
             <div style="margin-top:3px; display:flex; gap:3px; align-items:center;">
-                ${r.pctBahaya > 0 ? `<div style="height:4px; width:${Math.min(r.pctBahaya * 5, 60)}px; background:#ff1744; border-radius:2px; flex-shrink:0;"></div>` : ''}
-                ${r.pctWaspada > 0 ? `<div style="height:4px; width:${Math.min(r.pctWaspada * 2, 60)}px; background:#ff9800; border-radius:2px; flex-shrink:0;"></div>` : ''}
+                ${pctBVal > 0 ? `<div style="height:4px; width:${Math.min(pctBVal * 5, 60)}px; background:#ff1744; border-radius:2px; flex-shrink:0;"></div>` : ''}
+                ${pctWVal > 0 ? `<div style="height:4px; width:${Math.min(pctWVal * 2, 60)}px; background:#ff9800; border-radius:2px; flex-shrink:0;"></div>` : ''}
+                ${pctHVal > 0 ? `<div style="height:4px; width:${Math.min(pctHVal * 2, 60)}px; background:#ffc107; border-radius:2px; flex-shrink:0;"></div>` : ''}
                 <span style="font-size:9px; color:var(--text-sub); margin-left:3px;">
-                    ${r.pctBahaya > 0 ? `🔴${pctB}%` : ''}${r.pctBahaya > 0 && r.pctWaspada > 0 ? ' ' : ''}${r.pctWaspada > 0 ? `🟠${pctW}%` : ''}
+                    ${barParts.join(' ')}
                 </span>
             </div>` : '';
 
@@ -434,7 +452,7 @@ function renderSatAnalysisPanel(results) {
                 ${barHtml}
             </div>
             <div style="
-                background:${info.color}; color:white; font-size:7px; font-weight:900;
+                background:${info.color}; color:${info.textColor}; font-size:7px; font-weight:900;
                 padding:2px 5px; border-radius:3px; white-space:nowrap; flex-shrink:0;
             ">${info.label}</div>
         </div>`;
@@ -504,6 +522,17 @@ function renderWilmotosAlerts(results) {
                 };
             }
 
+            if (r.level === 'hati-hati') {
+                return {
+                    color: '#ffc107',
+                    weight: 2.5,
+                    dashArray: '4,3',
+                    fillColor: '#ffc107',
+                    fillOpacity: 0.16,
+                    opacity: 1
+                };
+            }
+
             return {
                 color: '#00e5ff',
                 weight: 2,
@@ -547,6 +576,9 @@ function renderWilmotosAlerts(results) {
             const pctW =
                 (r.pctWaspada || 0).toFixed(1);
 
+            const pctH =
+                (r.pctHatiHati ?? r.pctHijau ?? 0).toFixed(1);
+
             layer.bindTooltip(
                 `<div style="
                     font-family:'Segoe UI',sans-serif;
@@ -566,7 +598,8 @@ function renderWilmotosAlerts(results) {
 
                     <span style="font-size:9px;color:#aaa;">
                         🔴 Bahaya: ${pctB}% |
-                        🟠 Waspada: ${pctW}%
+                        🟠 Waspada: ${pctW}% |
+                        🟡 Hati-hati: ${pctH}%
                     </span>
                 </div>`,
                 {
@@ -584,7 +617,7 @@ function renderWilmotosAlerts(results) {
 
                     <div style="
                         background:${info.color};
-                        color:white;
+                        color:${info.textColor};
                         padding:8px;
                         border-radius:5px;
                         font-weight:800;
@@ -610,6 +643,10 @@ function renderWilmotosAlerts(results) {
 
                         🟠 Area waspada:
                         <b>${pctW}%</b>
+                        <br>
+
+                        🟡 Area hati-hati:
+                        <b>${pctH}%</b>
                     </div>
 
                     <div style="
@@ -723,28 +760,33 @@ function focusSatItem(idMar) {
 function triggerSatAlarm(results) {
     const bahayaItems = results.filter(r => r.level === 'bahaya');
     const waspadaItems = results.filter(r => r.level === 'waspada');
+    const hatiHatiItems = results.filter(r => r.level === 'hati-hati');
 
+    const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
     const triggerBahaya = bahayaItems.some(r => r.pctBahaya > 5);
     const triggerWaspada = waspadaItems.some(r => r.pctWaspada > 20);
+    const triggerHatiHati = hatiHatiItems.some(r =>
+        isDemo || (r.pctHatiHati ?? r.pctHijau ?? 0) > 5 || r.pctWaspada > 20
+    );
 
     let levelTerparah = null;
     if (triggerBahaya) levelTerparah = 'BAHAYA';
     else if (triggerWaspada) levelTerparah = 'WASPADA';
+    else if (triggerHatiHati) levelTerparah = 'HATI-HATI';
 
-    renderSatStatusBar(results, bahayaItems, waspadaItems);
+    renderSatStatusBar(results, bahayaItems, waspadaItems, hatiHatiItems);
 
     if (!levelTerparah) {
         _lastAlarmLevelSat = null;
         return;
     }
 
+    // EWS sebagai sumber utama: alarm otomatis dari analisis satelit ditahan (demo tetap jalan)
+    if (!isDemo && typeof ewsSumberUtamaAktif === 'function' && ewsSumberUtamaAktif()) return;
+
     if (_lastAlarmLevelSat === levelTerparah) return;
     _lastAlarmLevelSat = levelTerparah;
 
-    const topWilayah = (triggerBahaya ? bahayaItems : waspadaItems)[0]?.namaPerairan || 'perairan Jawa Timur';
-    const countAlert = triggerBahaya ? bahayaItems.length : waspadaItems.length;
-
-    const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
     const profilDemo = isDemo ? (DEMO_PROFIL[DEMO_LEVEL] || DEMO_PROFIL[2]) : null;
 
     // Teks suara (TTS)
@@ -752,12 +794,14 @@ function triggerSatAlarm(results) {
     if (isDemo) {
         teksTTS = profilDemo.tts;
     } else if (levelTerparah === 'BAHAYA') {
-        teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status bahaya. Jangan melaut.';
+        teksTTS = 'Perhatian, terjadi cuaca ekstrim, status bahaya.';
+    } else if (levelTerparah === 'WASPADA') {
+        teksTTS = 'Perhatian, perhatikan cuaca buruk, status waspada.';
     } else {
-        teksTTS = 'Perhatian. Terjadi cuaca ekstrem. Status waspada.';
+        teksTTS = 'Perhatian, perhatikan perubahan cuaca, status hati-hati.';
     }
 
-    const levelNumMap = { 'BAHAYA': 2, 'WASPADA': 1 };
+    const levelNumMap = { 'BAHAYA': 3, 'WASPADA': 2, 'HATI-HATI': 1 };
     const lvlNum = isDemo ? DEMO_LEVEL : levelNumMap[levelTerparah];
 
     const dataCuaca = isDemo
@@ -771,25 +815,33 @@ function triggerSatAlarm(results) {
 
 
 // ===== RENDER STATUS BAR ATAS (OVERRIDE DARI CUACA.JS) =====
-function renderSatStatusBar(results, bahayaItems, waspadaItems) {
+function renderSatStatusBar(results, bahayaItems, waspadaItems, hatiHatiItems = []) {
     const bar = document.getElementById('cuacaStatusBar');
     if (!bar) return;
 
+    const isDemo = (typeof _isDemoActive !== 'undefined' && _isDemoActive);
     const triggerBahaya = bahayaItems.some(r => r.pctBahaya > 5);
     const triggerWaspada = waspadaItems.some(r => r.pctWaspada > 20);
+    const triggerHatiHati = hatiHatiItems.some(r =>
+        isDemo || (r.pctHatiHati ?? r.pctHijau ?? 0) > 5 || r.pctWaspada > 20
+    );
 
-    if (!triggerBahaya && !triggerWaspada) {
+    if (!triggerBahaya && !triggerWaspada && !triggerHatiHati) {
         return;
     }
 
-    const levelTerparah = triggerBahaya ? 'BAHAYA' : 'WASPADA';
-    const count = triggerBahaya ? bahayaItems.length : waspadaItems.length;
+    const levelTerparah = triggerBahaya ? 'BAHAYA'
+        : triggerWaspada ? 'WASPADA' : 'HATI-HATI';
+    const count = triggerBahaya ? bahayaItems.length
+        : triggerWaspada ? waspadaItems.length : hatiHatiItems.length;
     const muteIcon = (typeof alarmMuted !== 'undefined' && alarmMuted) ? '🔇' : '🔔';
 
     bar.style.display = 'flex';
     bar.style.background = triggerBahaya
         ? 'linear-gradient(135deg, #b71c1c, #d32f2f)'
-        : 'linear-gradient(135deg, #e65100, #f57c00)';
+        : triggerWaspada
+            ? 'linear-gradient(135deg, #e65100, #f57c00)'
+            : 'linear-gradient(135deg, #d97706, #f59e0b)';
 
     bar.innerHTML = `
         <div style="display:flex; align-items:center; gap:8px; flex:1;">
@@ -914,11 +966,13 @@ function simpanRiwayatPeringatan(results) {
             level: r.level,
             pct_bahaya: parseFloat(r.pctBahaya.toFixed(2)),
             pct_waspada: parseFloat(r.pctWaspada.toFixed(2)),
+            pct_hati_hati: parseFloat((r.pctHatiHati ?? r.pctHijau ?? 0).toFixed(2)),
             total_pixel: r.total,
         })),
         ringkasan: {
             jumlah_bahaya: alertResults.filter(r => r.level === 'bahaya').length,
             jumlah_waspada: alertResults.filter(r => r.level === 'waspada').length,
+            jumlah_hati_hati: alertResults.filter(r => r.level === 'hati-hati').length,
         }
     };
 
@@ -949,11 +1003,15 @@ function tampilkanModalRiwayat() {
         <div style="text-align:center; padding:30px; color:var(--text-sub);">
             <div style="font-size:36px; margin-bottom:10px;">📭</div>
             <div style="font-size:13px;">Belum ada riwayat peringatan tersimpan.</div>
-            <div style="font-size:11px; margin-top:5px;">Riwayat disimpan otomatis saat ada awan waspada/bahaya terdeteksi.</div>
+            <div style="font-size:11px; margin-top:5px;">Riwayat disimpan otomatis saat ada awan konvektif terdeteksi.</div>
         </div>`;
     } else {
         body.innerHTML = riwayat.map((entry, idx) => {
-            const levelMax = entry.ringkasan.jumlah_bahaya > 0 ? 'bahaya' : 'waspada';
+            const levelMax = entry.ringkasan.jumlah_bahaya > 0
+                ? 'bahaya'
+                : entry.ringkasan.jumlah_waspada > 0
+                    ? 'waspada'
+                    : 'hati-hati';
             const info = getSatLevelInfo(levelMax);
             const peringatanHtml = entry.peringatan.map(p => {
                 const pi = getSatLevelInfo(p.level);
@@ -964,7 +1022,8 @@ function tampilkanModalRiwayat() {
                     <span style="color:#aaa;">${p.id_mar}</span>
                     <div style="text-align:right;">
                         ${p.pct_bahaya > 0 ? `<span style="color:#ff1744;">🔴${p.pct_bahaya}%</span> ` : ''}
-                        ${p.pct_waspada > 0.5 ? `<span style="color:#ff9800;">🟠${p.pct_waspada}%</span>` : ''}
+                        ${p.pct_waspada > 0.5 ? `<span style="color:#ff9800;">🟠${p.pct_waspada}%</span> ` : ''}
+                        ${(p.pct_hati_hati || 0) > 0 ? `<span style="color:#ffc107;">🟡${p.pct_hati_hati}%</span>` : ''}
                     </div>
                 </div>`;
             }).join('');
@@ -975,7 +1034,7 @@ function tampilkanModalRiwayat() {
                 <div style="background:${info.bg}; border-bottom:1px solid ${info.borderColor}30;
                     padding:8px 12px; display:flex; align-items:center; justify-content:space-between;">
                     <div style="font-size:12px; font-weight:800; color:${info.color};">
-                        ${info.icon} ${entry.ringkasan.jumlah_bahaya > 0 ? 'BAHAYA' : 'WASPADA'}
+                        ${info.icon} ${info.label}
                         — ${entry.peringatan.length} Perairan
                     </div>
                     <div style="font-size:10px; color:var(--text-sub);">${entry.waktu_lokal}</div>
@@ -1040,32 +1099,32 @@ let _demoTimer = null;
 
 // ===== PENGATURAN DEMO =====
 // Level yang ditampilkan saat tombol Mode Demo Alarm ditekan:
-//   1 = WASPADA, 2 = BAHAYA, 3 = DILARANG MELAUT
-const DEMO_LEVEL = 3;
+//   1 = HATI-HATI, 2 = WASPADA, 3 = BAHAYA
+const DEMO_LEVEL = 2;
 
 const DEMO_PROFIL = {
     1: {
-        namaLevel: 'WASPADA',
-        level: 'waspada', pctBahaya: 2.0, pctWaspada: 30.0,     // hasil satelit tiruan
-        tts: 'Waspada. Kondisi cuaca perlu diperhatikan.',      // SUARA
+        namaLevel: 'HATI-HATI',
+        level: 'hati-hati', pctBahaya: 2.0, pctWaspada: 30.0,     // hasil satelit tiruan
+        tts: 'Hati-hati, perhatikan perubahan cuaca.',      // SUARA
         cuaca: {
             suhu: 27, kelembapan: 88, angin: 22,
             cuacaDesc: 'Hujan ringan disertai angin', tidakAdaData: false
         }
     },
     2: {
-        namaLevel: 'BAHAYA',
-        level: 'bahaya', pctBahaya: 18.5, pctWaspada: 41.2,
-        tts: 'Bahaya. Jangan melaut.',
+        namaLevel: 'WASPADA',
+        level: 'waspada', pctBahaya: 18.5, pctWaspada: 41.2,
+        tts: 'Waspada, perhatikan cuaca buruk.',
         cuaca: {
             suhu: 27, kelembapan: 92, angin: 45,
             cuacaDesc: 'Hujan lebat disertai angin kencang', tidakAdaData: false
         }
     },
     3: {
-        namaLevel: 'DILARANG MELAUT',
+        namaLevel: 'BAHAYA',
         level: 'bahaya', pctBahaya: 35.0, pctWaspada: 60.0,
-        tts: 'Dilarang melaut. Cuaca ekstrem.',
+        tts: 'Bahaya, terjadi cuaca ekstrim.',
         cuaca: {
             suhu: 26, kelembapan: 95, angin: 60,
             cuacaDesc: 'Hujan petir disertai angin kencang', tidakAdaData: false
@@ -1133,7 +1192,7 @@ function jalankanDemoSkenario() {
     // DATA SIMULASI
     // ============================================
 
-    const profil = DEMO_PROFIL[DEMO_LEVEL] || DEMO_PROFIL[3];
+    const profil = DEMO_PROFIL[DEMO_LEVEL] || DEMO_PROFIL[1];
 
     const mockResult = {
         namaPerairan: 'Perairan Pujiharjo',
@@ -1243,18 +1302,30 @@ function kirimKondisiAsliKeArduino() {
     const c = (typeof cuacaAllData !== 'undefined' && cuacaAllData[0]) || null;
     const adaCuaca = !!(c && !c.tidakAdaData);
 
-    const peta = { AMAN: 0, WASPADA: 1, BERBAHAYA: 2, DILARANG: 3 };
+    const peta = { AMAN: 0, 'HATI-HATI': 1, WASPADA: 2, BAHAYA: 3 };
     let level = adaCuaca ? (peta[c.tingkat?.level] ?? 0) : 0;
     let alasan = adaCuaca
         ? (level === 0 ? 'Cuaca aman untuk melaut' : (c.cuacaDesc || 'Waspadai cuaca buruk'))
         : '';
 
+    // EWS sebagai sumber utama: kirim status dari EWS saja
+    if (typeof ewsSumberUtamaAktif === 'function' && ewsSumberUtamaAktif()) {
+        if (typeof kirimStatusEwsKeArduino === 'function') kirimStatusEwsKeArduino();
+        return;
+    }
+
     // Gabungkan dengan analisis satelit: ambil yang lebih parah
-    const levelSat = _lastAlarmLevelSat === 'BAHAYA' ? 2
-        : _lastAlarmLevelSat === 'WASPADA' ? 1 : 0;
+    const levelSat = _lastAlarmLevelSat === 'BAHAYA' ? 3
+        : _lastAlarmLevelSat === 'WASPADA' ? 2
+            : _lastAlarmLevelSat === 'HATI-HATI' ? 1 : 0;
     if (levelSat > level) { level = levelSat; alasan = 'Awan konvektif terdeteksi'; }
 
-    if (!adaCuaca && levelSat === 0) return;   // tidak ada data nyata: jangan mengarang
+    // Gabungkan dengan peringatan dini EWS BMKG (JSON link luar, js/ews.js): ambil yang lebih parah
+    const ews = (typeof getEwsUntukArduino === 'function') ? getEwsUntukArduino() : null;
+    if (ews && ews.level > level) { level = ews.level; alasan = ews.alasan; }
+    if (ews && level === 0 && !alasan) alasan = 'Cuaca aman untuk melaut';
+
+    if (!adaCuaca && levelSat === 0 && !ews) return;   // tidak ada data nyata: jangan mengarang
 
     const angin = adaCuaca ? (c.angin ?? '-') : '-';
     sendCommandToArduino(`CUACA,${level},${alasan.replace(/,\s*/g, ' ')},${angin},-`);

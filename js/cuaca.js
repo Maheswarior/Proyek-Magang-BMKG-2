@@ -113,7 +113,7 @@ function getTingkatNelayan(item) {
 
     if (ws > 60 || desc.includes("petir") || desc.includes("badai") || desc.includes("sangat lebat")) {
         return {
-            level: "DILARANG", label: "DILARANG MELAUT",
+            level: "BAHAYA", label: "TIDAK AMAN MELAUT",
             color: "#dc3545", bg: "rgba(220,53,69,0.12)",
             icon: "🔴", cuacaIcon: "⛈️",
             pesan: "Segera kembali ke pelabuhan!",
@@ -121,7 +121,7 @@ function getTingkatNelayan(item) {
     }
     if (ws > 40 || desc.includes("hujan lebat") || desc.includes("hujan deras")) {
         return {
-            level: "BERBAHAYA", label: "TIDAK AMAN MELAUT",
+            level: "WASPADA", label: "PERHATIKAN CUACA BURUK",
             color: "#ff6b00", bg: "rgba(255,107,0,0.12)",
             icon: "🟠", cuacaIcon: "🌧️",
             pesan: "Kembali ke pelabuhan!",
@@ -129,7 +129,7 @@ function getTingkatNelayan(item) {
     }
     if (ws > 20 || desc.includes("hujan")) {
         return {
-            level: "WASPADA", label: "HATI-HATI MELAUT",
+            level: "HATI-HATI", label: "HATI-HATI MELAUT",
             color: "#ffc107", bg: "rgba(255,193,7,0.12)",
             icon: "🟡", cuacaIcon: "🌦️",
             pesan: "Pantau perubahan cuaca",
@@ -343,7 +343,7 @@ function renderPanelNelayan(data) {
             background: ${t.bg}; border: 1px solid ${t.color};
             border-radius: 8px; padding: 8px 10px; margin-top: 8px;
             text-align: center;
-            ${t.level === 'DILARANG' ? 'animation: reko-flash 1s ease-in-out infinite;' : ''}
+            ${t.level === 'BAHAYA' ? 'animation: reko-flash 1s ease-in-out infinite;' : ''}
         ">
             <div style="font-size: 13px; font-weight: 900; color: ${t.color};">
                 ${t.icon} ${t.label}
@@ -414,16 +414,16 @@ function renderStatusBar(data) {
 
     const terparah = bahayaList[0]?.tingkat;
     bar.style.display = 'flex';
-    bar.style.background = terparah.level === 'DILARANG'
+    bar.style.background = terparah.level === 'BAHAYA'
         ? 'linear-gradient(135deg, #b71c1c, #d32f2f)'
-        : terparah.level === 'BERBAHAYA'
+        : terparah.level === 'WASPADA'
             ? 'linear-gradient(135deg, #e65100, #f57c00)'
             : 'linear-gradient(135deg, #f9a825, #fbc02d)';
 
     const muteIcon = alarmMuted ? '🔇' : '🔔';
     bar.innerHTML = `
         <div style="display:flex; align-items:center; gap:8px; flex:1;">
-            <span style="font-size:16px; ${terparah.level === 'DILARANG' ? 'animation:reko-flash 0.8s infinite;' : ''}">⚠️</span>
+            <span style="font-size:16px; ${terparah.level === 'BAHAYA' ? 'animation:reko-flash 0.8s infinite;' : ''}">⚠️</span>
             <span style="font-size:12px; font-weight:700;">
                 PERINGATAN CUACA — ${count} Lokasi Terdampak
             </span>
@@ -562,12 +562,12 @@ function getAffectedAreaIndices() {
  * @returns {string} Teks narasi
  */
 function buatTeksNarasi10Detik(levelTerparah, bahayaItems) {
-    if (levelTerparah === 'DILARANG') {
-        return `Perhatian, terjadi cuaca ekstrim, status bahaya. Dilarang melaut.`;
-    } else if (levelTerparah === 'BERBAHAYA') {
+    if (levelTerparah === 'BAHAYA') {
         return `Perhatian, terjadi cuaca ekstrim, status bahaya.`;
-    } else { // WASPADA
-        return `Perhatian, terjadi cuaca ekstrim, status waspada.`;
+    } else if (levelTerparah === 'WASPADA') {
+        return `Perhatian, perhatikan cuaca buruk, status waspada.`;
+    } else { // HATI-HATI
+        return `Perhatian, perhatikan perubahan cuaca, status hati-hati.`;
     }
 }
 
@@ -953,14 +953,19 @@ function speakAndBroadcastNotification(
 function triggerAlarm(levelTerparah) {
     if (alarmMuted) return;
 
+    // EWS sebagai sumber utama: alarm otomatis dari prakiraan cuaca ditahan
+    if (typeof ewsSumberUtamaAktif === 'function' && ewsSumberUtamaAktif()) return;
+
+    if (alarmMuted) return;
+
     if (lastAlarmLevel === levelTerparah) return;
 
     lastAlarmLevel = levelTerparah;
 
     const levelNumMap = {
-        'DILARANG': 3,
-        'BERBAHAYA': 2,
-        'WASPADA': 1
+        'BAHAYA': 3,
+        'WASPADA': 2,
+        'HATI-HATI': 1
     };
 
     const lvlNum = levelNumMap[levelTerparah];
@@ -1129,10 +1134,10 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateCuacaSystem, REFRESH_INTERVAL_MS);
 
     setInterval(() => {
-        if (!alarmMuted && lastAlarmLevel === "DILARANG") playSireneMp3('dilarang');
+        if (!alarmMuted && lastAlarmLevel === "BAHAYA") playSireneMp3('dilarang');
     }, 300000);
     setInterval(() => {
-        if (!alarmMuted && lastAlarmLevel === "BERBAHAYA") playSireneMp3('berbahaya');
+        if (!alarmMuted && lastAlarmLevel === "WASPADA") playSireneMp3('berbahaya');
     }, 600000);
 });
 

@@ -4,6 +4,12 @@ lightningSound.volume = 0.6;
 const lightningLayerGroup = L.layerGroup().addTo(map);
 const wilmetLayer = L.layerGroup().addTo(map);
 
+// (ditahan bila EWS menjadi sumber utama; aktif lagi sebagai cadangan)
+const ewsUtama = (typeof ewsSumberUtamaAktif === 'function') && ewsSumberUtamaAktif();
+if (!ewsUtama && typeof sendCommandToArduino === 'function') {
+    sendCommandToArduino('CUACA,3,Perairan Pujiharjo,-,-,-,Petir terdeteksi');
+}
+
 let activeLightningMarkers = [];
 let loadedRealtimeIds = new Set();
 

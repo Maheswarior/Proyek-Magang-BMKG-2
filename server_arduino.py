@@ -45,6 +45,13 @@ BMKG_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4="
 CACHE_DETIK = 60
 cache_cuaca = {}
 
+# JSON peringatan dini (EWS) dari server BMKG Maritim.
+# Format isi: {"kategori": 0-3, "keterangan": "teks peringatan"}
+EWS_URL = "https://marine-weather.info/sarana/json/info_ews.json"
+EWS_CACHE_DETIK = 30
+EWS_HOST_DIIZINKAN = "marine-weather.info"     # hanya domain BMKG yang boleh diambil
+cache_ews = {}
+
 # ============================================================
 # DETEKSI PORT ARDUINO
 # ============================================================
@@ -187,6 +194,73 @@ def ambil_cuaca_bmkg(adm4):
         print(f"[Server] Gagal ambil cuaca BMKG: {e}")
         return False, json.dumps({"error": str(e)}).encode("utf-8")
 
+def url_ews_valid(url):
+    """Hanya izinkan https dan domain BMKG (cegah server dipakai sebagai proxy bebas)."""
+    try:
+        u = urlparse(url)
+    except Exception:
+        return False
+
+    host = (u.hostname or "").lower()
+
+    return (
+        u.scheme == "https"
+        and (host == EWS_HOST_DIIZINKAN or host.endswith("." + EWS_HOST_DIIZINKAN))
+    )
+
+
+def normalisasi_ews(mentah):
+    """Validasi isi JSON EWS. Mengembalikan dict bersih atau melempar ValueError."""
+    data = json.loads(mentah)
+
+    if not isinstance(data, dict):
+        raise ValueError("JSON EWS bukan object")
+
+    try:
+        kategori = int(data.get("kategori"))
+    except (TypeError, ValueError):
+        raise ValueError("field 'kategori' tidak ada / bukan angka")
+
+    if kategori < 0 or kategori > 3:
+        raise ValueError(f"kategori {kategori} di luar rentang 0-3")
+
+    keterangan = str(data.get("keterangan") or "").strip()
+
+    return {"kategori": kategori, "keterangan": keterangan}
+
+
+def ambil_ews(url=EWS_URL):
+    """Ambil JSON EWS lewat Python (bebas CORS), cache singkat.
+    Mengembalikan (sukses, bytes_json)."""
+
+    sekarang = time.time()
+    tersimpan = cache_ews.get(url)
+
+    if tersimpan and (sekarang - tersimpan[0]) < EWS_CACHE_DETIK:
+        return True, tersimpan[1]
+
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Sistem Peringatan Dini)"}
+        )
+
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            mentah = resp.read()
+
+        ews = normalisasi_ews(mentah)
+        ews["sumber"] = url
+        ews["diambil"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+        isi = json.dumps(ews, ensure_ascii=False).encode("utf-8")
+
+        cache_ews[url] = (sekarang, isi)
+        return True, isi
+
+    except Exception as e:
+        print(f"[Server] Gagal ambil EWS: {e}")
+        return False, json.dumps({"error": str(e)}).encode("utf-8")
+    
 # ============================================================
 # HTTP HANDLER
 # ============================================================
@@ -221,6 +295,29 @@ class ArduinoHTTPHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
 
+        if parsed.path == "/ews":
+
+            url = params.get("url", [EWS_URL])[0]
+
+            if not url_ews_valid(url):
+
+                self.send_response(400)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(
+                    b'{"error": "url harus https dan berdomain marine-weather.info"}'
+                )
+                return
+
+            sukses, isi = ambil_ews(url)
+
+            self.send_response(200 if sukses else 502)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(isi)
+            return
         # ====================================================
         # STATUS
         # ====================================================
