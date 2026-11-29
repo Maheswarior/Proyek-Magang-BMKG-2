@@ -16,25 +16,24 @@ const SAT_LAT_SPAN = SAT_BOUNDS.north - SAT_BOUNDS.south; // 40 derajat
 function classifyPixel(r, g, b, a) {
     if (a < 30) return 'transparent';
 
-    // ----- MERAH (BAHAYA): pixel sangat merah, atau merah muda/pink -----
+    // ----- MERAH / PINK (BAHAYA): merah pekat, merah terang, atau magenta/pink inti awan -----
     if (r >= 180 && g < 80 && b < 100) return 'merah';
+    if (r >= 180 && g <= 110 && b <= 110 && (g - b) < 40 && (r - g) >= 100) return 'merah';
     if (r >= 160 && g < 60 && b >= 100) return 'merah';
-    if (r >= 220 && g >= 200 && b < 80) return 'merah';
     if (r >= 230 && g >= 220 && b >= 160 && b < 230) return 'merah';
 
-    // ----- KUNING/ORANYE (WASPADA) -----
+    // ----- KUNING / ORANYE / PEACH (WASPADA) -----
     if (r >= 200 && g >= 80 && g < 200 && b < 80) return 'kuning';
     if (r >= 160 && g >= 60 && g < 140 && b < 60) return 'kuning';
     if (r >= 210 && g >= 140 && g < 210 && b < 60) return 'kuning';
-    if (r >= 180 && g >= 180 && b < 100) return 'kuning'; // tambahan kuning murni
+    if (r >= 180 && g >= 180 && b < 100) return 'kuning';
+    if (r >= 220 && g >= 140 && r > g && g > b && (r - b) >= 40) return 'kuning';
 
-    // ----- HIJAU -----
-    if (g >= 120 && r < 120 && b < 120) return 'hijau';
-    if (g >= 140 && r < 140) return 'hijau';
+    // ----- HIJAU (HATI-HATI): termasuk hijau kekuningan / lime selama kanal hijau dominan -----
+    if (g >= 120 && g > r && g > b) return 'hijau';
 
-    // ----- BIRU -----
-    if (b >= 100 && r < 100) return 'biru';
-    if (b >= 100 && g >= 100 && r < 100) return 'biru'; // cyan/biru muda
+    // ----- BIRU (AWAN SEDANG): kanal biru dominan -----
+    if (b >= 100 && r < 100 && b >= g) return 'biru';
 
     return 'aman';
 }
