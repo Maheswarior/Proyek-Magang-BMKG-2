@@ -1,12 +1,12 @@
-frame_index:   0%|          | 0/12 [00:00<?, ?it/s, now=None]frame_index:  17%|#6        | 2/12 [00:00<00:00, 13.25it/s, now=None]frame_index:  33%|###3      | 4/12 [00:00<00:00, 11.55it/s, now=None]frame_index:  75%|#######5  | 9/12 [00:00<00:00, 23.00it/s, now=None]                                                                     age\\EH_202611280920z.png', 'sat_image\\EH_202611280930z.png', 'sat_image\\EH_202611281040z.png']
-Menggabungkan animasi dengan jeda 2 detik di akhir...
-MoviePy - Building video video_satelit.webm.
-MoviePy - Writing video video_satelit.webm
 
-MoviePy - Done !
-MoviePy - video ready video_satelit.webm
-Gagal menghapus folder temp: [WinError 5] Access is denied: 'temp_standardized'
-Video berhasil dibuat!
+--- Sesi dijalankan pada: 2026-12-26 19:05:20.418540 ---
+https://inderaja.bmkg.go.id/IMAGE/HIMA/H08_ET_Indonesia_1150.png
+Mengecek kecocokan gambar...
+Data Satelit Cocok...
+Berhasil! File disalin ke: C:\Users\padma\OneDrive\Documents\GitHub\Proyek-Magang-BMKG-2\EH_latest.png
+Berhasil menyimpan: sat_image/EH_202612261150z.png
+['sat_image\\EH_202612261150z.png']
+Gambar tidak cukup untuk membuat video.
 --- Membersihkan 1 file satelit terlama (total 16 > 15) ---
-Dihapus: EH_202611241300z.png
+Dihapus: EH_202611280400z.png
 Pembersihan selesai. Total 1 file dihapus, tersisa 15 file.

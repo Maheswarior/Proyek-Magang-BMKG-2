@@ -6,7 +6,7 @@ const EWS_MAKS_KARAKTER_ARDUINO = 60;       // keterangan dipotong agar muat di 
 // EWS SEBAGAI SUMBER UTAMA
 //   true  = status & alarm ke Arduino hanya berasal dari EWS. ...
 //   false = perilaku lama (semua sumber ikut mengirim)
-const EWS_SUMBER_UTAMA = false;
+const EWS_SUMBER_UTAMA = true;
 
 const EWS_LEVEL = {
     0: { label: 'AMAN', judul: 'AMAN MELAUT', warna: '#4caf50', bg: 'rgba(76,175,80,0.12)', ikon: '🟢', narasi: null },
